@@ -31,7 +31,7 @@ ZERO_DELAY = type(H2_1)(
 class TestSeleneBellPhysics(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.beacon = SeleneBeacon(profile=ZERO_DELAY)
+        cls.beacon = SeleneBeacon(profile=ZERO_DELAY, readout_delay_seconds=0.0)
 
     def test_bell_correlation_from_real_simulation(self):
         correlations = [
@@ -77,9 +77,11 @@ class TestSeleneChainIntegration(unittest.TestCase):
 @unittest.skipUnless(SELENE_AVAILABLE, "selene-sim/guppylang not installed")
 class TestSeleneContract(unittest.TestCase):
     def test_make_beacon_selene_rung(self):
+        from qbeacon.clock import block_time_seconds
+
         beacon = make_beacon("selene")
         self.assertEqual(beacon.name, "selene")
-        self.assertEqual(beacon.readout_delay_seconds(), H2_1.readout_time_ms / 1000.0)
+        self.assertEqual(beacon.readout_delay_seconds(), block_time_seconds(2, 32, H2_1))
 
     def test_unknown_profile_fails_loudly(self):
         with self.assertRaises(BeaconError):
