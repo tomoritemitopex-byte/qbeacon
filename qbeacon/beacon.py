@@ -151,19 +151,34 @@ class EmulatedPrepared(PreparedState):
     def read(self) -> bytes:
         if self._read:
             raise AlreadyReadError("commitment already read")
-        if time.monotonic() < self._ready_at:
+        remaining = self.time_until_ready()
+        if remaining > 0:
             raise NotReadyError(
                 f"readout in progress; {self._delay}s honest delay not elapsed"
             )
         self._read = True
         return self._outcome
 
+    def time_until_ready(self) -> float:
+        return max(0.0, self._ready_at - time.monotonic())
+
+
+def await_readout(state: "PreparedState") -> bytes:
+    """Block until the readout window closes, then read. A miner waits
+    for the hardware; it never shortcuts the read."""
+    while True:
+        try:
+            return state.read()
+        except NotReadyError:
+            wait = getattr(state, "time_until_ready", lambda: 0.05)()
+            time.sleep(wait if wait > 0 else 0.05)
+
 
 class EmulatedBeacon(Beacon):
     """Default backend: selene's seat until the real emulator is wired in."""
 
     name = "emulated"
-    honest_entropy = True
+    honest_entropy = False
 
     def __init__(self, readout_delay_seconds: float = 0.0):
         self._delay = readout_delay_seconds
