@@ -176,7 +176,7 @@ class BellCommittee(Beacon):
         members: List[str],
         profile: DeviceProfile = H2_1,
         max_attempts: int = 3,
-        readout_delay_seconds: float = 0.0,
+        readout_delay_seconds: float = None,
     ):
         if len(members) < 2:
             raise BeaconError("a committee needs a lead and at least one follower")
@@ -185,7 +185,13 @@ class BellCommittee(Beacon):
         self.members = list(members)
         self.profile = profile
         self.max_attempts = max_attempts
-        self._delay = readout_delay_seconds
+        from .clock import block_time_seconds
+
+        self._delay = (
+            readout_delay_seconds
+            if readout_delay_seconds is not None
+            else block_time_seconds(len(members), OUTCOME_BYTES * 8, profile)
+        )
         self.honest_entropy = False
         self.last_result = None
 

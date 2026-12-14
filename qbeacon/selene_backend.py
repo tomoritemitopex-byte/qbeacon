@@ -129,10 +129,12 @@ class SeleneBeacon(Beacon):
 
     def __init__(self, profile: DeviceProfile = H2_1, readout_delay_seconds: Optional[float] = None):
         self.profile = profile
+        from .clock import block_time_seconds
+
         self._delay = (
             readout_delay_seconds
             if readout_delay_seconds is not None
-            else profile.readout_time_ms / 1000.0
+            else block_time_seconds(2, OUTCOME_BYTES, profile)
         )
 
     def readout_delay_seconds(self) -> float:

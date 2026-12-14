@@ -62,7 +62,7 @@ class TestCommitteeContract(unittest.TestCase):
 @unittest.skipUnless(SELENE_AVAILABLE, "selene-sim/guppylang not installed")
 class TestCommitteeAgreement(unittest.TestCase):
     def test_pair_round_passes_and_mines(self):
-        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY)
+        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY, readout_delay_seconds=0.0)
         chain = Chain.genesis(committee)
         chain.mine_block(committee, "lead", [])
         self.assertEqual(chain.verify(), [])
@@ -73,14 +73,14 @@ class TestCommitteeAgreement(unittest.TestCase):
         )
 
     def test_three_validators_agree(self):
-        committee = BellCommittee(["lead", "val-1", "val-2"], profile=ZERO_DELAY)
+        committee = BellCommittee(["lead", "val-1", "val-2"], profile=ZERO_DELAY, readout_delay_seconds=0.0)
         chain = Chain.genesis(committee)
         chain.mine_block(committee, "lead", [])
         self.assertEqual(chain.verify(), [])
         self.assertEqual(len(committee.last_result.follower_bits), 2)
 
     def test_outcomes_unique_across_rounds(self):
-        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY)
+        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY, readout_delay_seconds=0.0)
         outcomes = {
             committee.prepare(os.urandom(32), i).read() for i in range(2)
         }
@@ -89,7 +89,7 @@ class TestCommitteeAgreement(unittest.TestCase):
     def test_one_read_per_commitment(self):
         from qbeacon.beacon import AlreadyReadError
 
-        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY)
+        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY, readout_delay_seconds=0.0)
         state = committee.prepare(os.urandom(32), 1)
         first = state.read()
         with self.assertRaises(AlreadyReadError):
@@ -102,7 +102,7 @@ class TestCommitteeAgreement(unittest.TestCase):
         refuse, loudly, after exhausting attempts."""
         from unittest.mock import patch
 
-        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY)
+        committee = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY, readout_delay_seconds=0.0)
         real_run = committee._run_attempt
         attempts = {"n": 0}
 
@@ -126,7 +126,7 @@ class TestCommitteeAgreement(unittest.TestCase):
 @unittest.skipUnless(SELENE_AVAILABLE, "selene-sim/guppylang not installed")
 class TestCommitteeChainIntegration(unittest.TestCase):
     def test_chain_mines_and_verifies_on_committee(self):
-        committee = BellCommittee(["lead", "val-1", "val-2"], profile=ZERO_DELAY)
+        committee = BellCommittee(["lead", "val-1", "val-2"], profile=ZERO_DELAY, readout_delay_seconds=0.0)
         chain = Chain.genesis(committee)
         chain.mine_block(committee, "lead", [])
         chain.mine_block(committee, "lead", [])
