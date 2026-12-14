@@ -18,6 +18,7 @@ from .beacon import (
     Beacon,
     BeaconError,
     Preparation,
+    await_readout,
     beacon_of,
     commitment_of,
 )
@@ -134,7 +135,7 @@ class Chain:
         chain = cls(backend_name=backend.name, honest_entropy=backend.honest_entropy)
         salt = _h(b"genesis-salt")
         state = backend.prepare(salt, 0)
-        outcome = state.read() if backend.name != "qpu" else None
+        outcome = await_readout(state) if backend.name != "qpu" else None
         block = Block(
             height=0,
             prev_hash=b"\x00" * 32,
@@ -164,7 +165,7 @@ class Chain:
         serial = self.tip.height + 1
         salt = _h(self.tip.hash + miner.encode() + serial.to_bytes(8, "big"))
         state = backend.prepare(salt, serial)
-        outcome = state.read()
+        outcome = await_readout(state)
         block = Block(
             height=serial,
             prev_hash=self.tip.hash,

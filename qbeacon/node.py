@@ -11,7 +11,7 @@ import os
 import sys
 from typing import List
 
-from .beacon import make_beacon
+from .qccd import make_beacon
 from .chain import Chain, Tx
 
 STATE_DIR = os.environ.get("QBEACON_STATE", "chainstate")
@@ -124,7 +124,7 @@ def main(argv=None) -> int:
     p_mine = sub.add_parser("mine", help="mine blocks on the local chain")
     p_mine.add_argument("--blocks", type=int, default=1)
     p_mine.add_argument("--miner", default="local-miner")
-    p_mine.add_argument("--backend", default="emulated", choices=["classical", "emulated", "qpu"])
+    p_mine.add_argument("--backend", default="emulated", choices=["classical", "emulated", "qccd", "qpu"])
     p_mine.add_argument("--delay", type=float, default=0.0, help="honest readout delay (seconds)")
     p_mine.add_argument("--tx", default="", help="one tx as sender:receiver:amount")
     p_mine.set_defaults(func=cmd_mine)

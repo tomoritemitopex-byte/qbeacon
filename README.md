@@ -37,8 +37,13 @@ Backends:
 | backend | engine | status |
 |---|---|---|
 | `classical` | deterministic PRNG | dev/tests only — entropy is fake, flagged in every block |
-| `emulated` | honest QCCD rehearsal | default — sealed outcome, forced readout delay, one-shot read |
+| `emulated` | sealed-outcome rehearsal | default — one-shot read, forced delay |
+| `qccd` | **native QCCD** | Bell-pair beacon on the H2-1 native gate set (Rx/Ry/Rz/ZZ), readout delay + SPAM error from the published H2-1 device profile |
 | `qpu` | qnexus → Quantinuum QCCD | stub; same interface, wired when accounts exist |
+
+`honest_entropy` is `True` only when a real quantum device performed the
+readout. Every emulated backend — including `qccd` — wears `False`: until
+hardware, the chain refuses to claim physics it did not run.
 
 ## Honest limits (read before trusting)
 
