@@ -92,6 +92,35 @@ def _apply_spam(bits: bytes, profile: DeviceProfile) -> bytes:
     return bytes(out)
 
 
+def bell_shots(n_shots: int):
+    """One batch of Bell-pair shots. Returns [(m0, m1), ...] — the raw
+    correlated readout the whole committee machinery is built on."""
+    inst, Quest, IdealErrorModel, SimpleRuntime = get_engine()
+    try:
+        shots = inst.run_shots(
+            simulator=Quest(random_seed=None),
+            n_qubits=2,
+            n_shots=n_shots,
+            error_model=IdealErrorModel(),
+            runtime=SimpleRuntime(random_seed=None),
+        )
+        pairs = []
+        for shot in shots:
+            if len(pairs) >= n_shots:
+                break
+            values = dict(shot)
+            pairs.append((int(values["m0"]), int(values["m1"])))
+    except BeaconError:
+        raise
+    except Exception as exc:
+        raise BeaconError(f"selene shot batch failed: {exc}") from exc
+    if len(pairs) < n_shots:
+        raise BeaconError(
+            f"selene returned {len(pairs)} of {n_shots} shots; refusing to pad"
+        )
+    return pairs
+
+
 class SeleneBeacon(Beacon):
     """QCCD beacon engine-backed by selene: real simulation, real statistics."""
 
@@ -110,26 +139,10 @@ class SeleneBeacon(Beacon):
         return self._delay
 
     def prepare(self, salt: bytes, serial: int) -> EmulatedPrepared:
-        inst, Quest, IdealErrorModel, SimpleRuntime = get_engine()
+        pairs = bell_shots(OUTCOME_BYTES)
         outcome = bytearray(OUTCOME_BYTES)
-        try:
-            shots = inst.run_shots(
-                simulator=Quest(random_seed=None),
-                n_qubits=2,
-                n_shots=OUTCOME_BYTES,
-                error_model=IdealErrorModel(),
-                runtime=SimpleRuntime(random_seed=None),
-            )
-            for i, shot in enumerate(shots):
-                if i >= OUTCOME_BYTES:
-                    break
-                values = dict(shot)
-                m0, m1 = int(values["m0"]), int(values["m1"])
-                outcome[i] = (m0 << 7) | (m1 << 6)
-        except BeaconError:
-            raise
-        except Exception as exc:
-            raise BeaconError(f"selene shot batch failed: {exc}") from exc
+        for i, (m0, _m1) in enumerate(pairs):
+            outcome[i] = (m0 << 7) | (_m1 << 6)
         return EmulatedPrepared(
             Preparation(salt, serial, commitment_of(salt, serial), self.name),
             _apply_spam(bytes(outcome), self.profile),
