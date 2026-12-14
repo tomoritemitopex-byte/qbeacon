@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "qbeacon"
+version = "0.1.0"
+description = "A chain whose trust root is physics, not math."
+requires-python = ">=3.10"
+
+[project.scripts]
+qbeacon = "qbeacon.node:main"
+
+[tool.setuptools.packages.find]
+include = ["qbeacon*"]
