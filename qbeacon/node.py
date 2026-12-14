@@ -11,19 +11,19 @@ import os
 import sys
 from typing import List
 
-from .selene_backend import make_beacon
+from .committee import make_beacon
 from .chain import Chain, Tx
 
 STATE_DIR = os.environ.get("QBEACON_STATE", "chainstate")
 
 
-def _load_or_genesis(backend_name: str, delay: float) -> Chain:
+def _load_or_genesis(backend_name: str, **kwargs) -> Chain:
     path = os.path.join(STATE_DIR, "chain.json")
     if os.path.exists(path):
         with open(path) as fh:
             raw = json.load(fh)
         return _chain_from_json(raw)
-    backend = make_beacon(backend_name, readout_delay_seconds=delay)
+    backend = make_beacon(backend_name, **kwargs)
     chain = Chain.genesis(backend)
     _save(chain)
     return chain
@@ -79,8 +79,11 @@ def _save(chain: Chain) -> None:
 
 
 def cmd_mine(args: argparse.Namespace) -> int:
-    chain = _load_or_genesis(args.backend, args.delay)
-    backend = make_beacon(args.backend, readout_delay_seconds=args.delay)
+    kwargs = {"readout_delay_seconds": args.delay}
+    if args.backend == "committee":
+        kwargs["members"] = [v.strip() for v in args.validators.split(",") if v.strip()]
+    chain = _load_or_genesis(args.backend, **kwargs)
+    backend = make_beacon(args.backend, **kwargs)
     for i in range(args.blocks):
         txs: List[Tx] = []
         if i == 0 and args.tx:
@@ -124,9 +127,10 @@ def main(argv=None) -> int:
     p_mine = sub.add_parser("mine", help="mine blocks on the local chain")
     p_mine.add_argument("--blocks", type=int, default=1)
     p_mine.add_argument("--miner", default="local-miner")
-    p_mine.add_argument("--backend", default="emulated", choices=["classical", "emulated", "qccd", "selene", "qpu"])
+    p_mine.add_argument("--backend", default="emulated", choices=["classical", "emulated", "qccd", "selene", "committee", "qpu"])
     p_mine.add_argument("--delay", type=float, default=0.0, help="honest readout delay (seconds)")
     p_mine.add_argument("--tx", default="", help="one tx as sender:receiver:amount")
+    p_mine.add_argument("--validators", default="", help="committee members, comma-separated (backend=committee)")
     p_mine.set_defaults(func=cmd_mine)
 
     p_verify = sub.add_parser("verify", help="walk the whole chain and report")
