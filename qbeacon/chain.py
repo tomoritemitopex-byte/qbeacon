@@ -60,8 +60,20 @@ class Block:
     backend: str
     honest_entropy: bool
     timestamp: Optional[float] = None
+    failure: bool = False
+    failure_reason: str = ""
 
     def header_bytes(self) -> bytes:
+        if self.failure:
+            return (
+                PROTOCOL.encode()
+                + b"||FAILURE||"
+                + str(self.height).encode()
+                + b"||"
+                + self.prev_hash
+                + b"||"
+                + self.failure_reason.encode()
+            )
         return (
             PROTOCOL.encode()
             + b"||"
@@ -83,7 +95,7 @@ class Block:
         return _h(self.header_bytes())
 
     def to_dict(self) -> dict:
-        return {
+        entry = {
             "height": self.height,
             "prev_hash": self.prev_hash.hex(),
             "salt": self.preparation.salt.hex(),
@@ -105,6 +117,10 @@ class Block:
             "honest_entropy": self.honest_entropy,
             "hash": self.hash.hex(),
         }
+        if self.failure:
+            entry["failure"] = True
+            entry["failure_reason"] = self.failure_reason
+        return entry
 
 
 class ChainError(Exception):
@@ -183,6 +199,32 @@ class Chain:
             self.spent_txids[tx.txid] = serial
         return block
 
+    def mine_failure_block(self, backend: Beacon, reason: str) -> Block:
+        """Record an honest device fault on-chain (open question c).
+
+        A failure block carries no entropy claim and no transactions —
+        it links the chain, names the fault, and lets the next round
+        start fresh. The chain survives what the device did not."""
+        if backend.name != self.backend_name:
+            raise ChainError(
+                f"backend mismatch: chain is {self.backend_name}, block says {backend.name}"
+            )
+        block = Block(
+            height=self.tip.height + 1,
+            prev_hash=self.tip.hash,
+            preparation=self.tip.preparation,
+            outcome=b"",
+            beacon=_h(b"failure||" + self.tip.hash + reason.encode()),
+            miner="committee",
+            transactions=[],
+            backend=backend.name,
+            honest_entropy=backend.honest_entropy,
+            failure=True,
+            failure_reason=reason,
+        )
+        self.blocks.append(block)
+        return block
+
     def validate_block(self, block: Block) -> None:
         if block.backend != self.backend_name:
             raise ChainError(
@@ -194,6 +236,13 @@ class Chain:
             raise BrokenLink(f"block {block.height} does not extend the tip")
         if block.height != self.tip.height + 1:
             raise BrokenLink(f"height {block.height} != {self.tip.height + 1}")
+        if block.failure:
+            if block.transactions:
+                raise ChainError("failure blocks carry no transactions")
+            expected = _h(b"failure||" + block.prev_hash + block.failure_reason.encode())
+            if block.beacon != expected:
+                raise InvalidBeacon("failure marker does not bind the fault")
+            return
         expected_commitment = commitment_of(block.preparation.salt, block.preparation.serial)
         if block.preparation.commitment != expected_commitment:
             raise InvalidBeacon("commitment does not bind salt + serial")
@@ -212,14 +261,23 @@ class Chain:
             try:
                 if block.prev_hash != self.blocks[i - 1].hash:
                     raise BrokenLink(f"block {block.height} does not link to its parent")
+                if block.height != self.blocks[i - 1].height + 1:
+                    raise BrokenLink(f"block {block.height}: height gap")
+                if block.failure:
+                    if block.transactions:
+                        raise ChainError(f"block {block.height}: failure block carries txs")
+                    expected = _h(
+                        b"failure||" + block.prev_hash + block.failure_reason.encode()
+                    )
+                    if block.beacon != expected:
+                        raise InvalidBeacon(f"block {block.height}: unbound failure marker")
+                    continue
                 expected_commitment = commitment_of(block.preparation.salt, block.preparation.serial)
                 if block.preparation.commitment != expected_commitment:
                     raise InvalidBeacon(f"block {block.height}: commitment unbound")
                 expected_beacon = beacon_of(block.outcome, block.preparation.salt, block.preparation.serial)
                 if block.beacon != expected_beacon:
                     raise InvalidBeacon(f"block {block.height}: beacon unbound")
-                if block.height != self.blocks[i - 1].height + 1:
-                    raise BrokenLink(f"block {block.height}: height gap")
             except ChainError as exc:
                 problems.append(str(exc))
         spent: Dict[bytes, int] = {}
