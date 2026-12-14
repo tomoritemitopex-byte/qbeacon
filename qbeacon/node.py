@@ -30,7 +30,7 @@ def _load_or_genesis(backend_name: str, **kwargs) -> Chain:
 
 
 def _chain_from_json(raw: List[dict]) -> Chain:
-    from .beacon import Preparation, beacon_of
+    from .beacon import Preparation
     from .chain import Block
 
     blocks: List[Block] = []
@@ -47,11 +47,7 @@ def _chain_from_json(raw: List[dict]) -> Chain:
                 prev_hash=bytes.fromhex(entry["prev_hash"]),
                 preparation=prep,
                 outcome=bytes.fromhex(entry["outcome"]),
-                beacon=beacon_of(
-                    bytes.fromhex(entry["outcome"]),
-                    prep.salt,
-                    prep.serial,
-                ),
+                beacon=bytes.fromhex(entry["beacon"]),
                 miner=entry["miner"],
                 transactions=[
                     Tx(
@@ -64,6 +60,8 @@ def _chain_from_json(raw: List[dict]) -> Chain:
                 ],
                 backend=entry["backend"],
                 honest_entropy=entry["honest_entropy"],
+                failure=entry.get("failure", False),
+                failure_reason=entry.get("failure_reason", ""),
             )
         )
     first = blocks[0]
@@ -89,7 +87,20 @@ def cmd_mine(args: argparse.Namespace) -> int:
         if i == 0 and args.tx:
             sender, receiver, amount = args.tx.split(":")
             txs.append(Tx(txid=os.urandom(16), sender=sender, receiver=receiver, amount=int(amount)))
-        block = chain.mine_block(backend, args.miner, txs)
+        try:
+            block = chain.mine_block(backend, args.miner, txs)
+        except Exception as exc:
+            from .committee import HonestDisagreement
+
+            if not isinstance(exc, HonestDisagreement):
+                raise
+            print(f"round failed honestly: {exc}", file=sys.stderr)
+            block = chain.mine_failure_block(backend, str(exc)[:200])
+            print(
+                f"block {block.height}  FAILURE RECORDED  backend={block.backend}"
+            )
+            _save(chain)
+            continue
         print(
             f"block {block.height}  beacon={block.beacon.hex()[:16]}…  "
             f"backend={block.backend}  honest_entropy={block.honest_entropy}"
