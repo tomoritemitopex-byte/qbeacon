@@ -27,6 +27,7 @@ ZERO_DELAY = type(H2_1)(
 REASON = "committee failed after 3 attempts (threshold 0.0111): val-1=0.520"
 
 
+@unittest.skipUnless(SELENE_AVAILABLE, "selene-sim/guppylang not installed")
 class TestFailureBlockContract(unittest.TestCase):
     def test_failure_block_links_and_verifies(self):
         beacon = BellCommittee(["lead", "val-1"], profile=ZERO_DELAY)
